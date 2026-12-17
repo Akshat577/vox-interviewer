@@ -113,41 +113,70 @@ def evaluate_rubric_turn(
     rubric = dict(state.rubric)
     words = len(user_text.split())
 
-    def _bump(dim: str, delta: int, evidence: str) -> None:
+    def _bump(dim: str, delta: int, evidence: str, floor: int = 1) -> None:
         prev = rubric.get(dim)
-        base = prev.score if prev else 2
+        base = prev.score if prev else floor
         new_score = max(1, min(5, base + delta))
         rubric[dim] = RubricScore(dimension=dim, score=new_score, evidence=evidence[:140])
 
-    if any(k in lower for k in ["qps", "rps", "latency", "ms", "p95", "p99", "sla", "throughput", "gb", "tb", "million"]):
-        _bump("Requirements & Scoping", 2 if words > 15 else 1, f"Quantified scale/SLA: {user_text[:100]}")
+    has_scale_metrics = any(
+        k in lower for k in ["qps", "rps", "latency", "ms", "p95", "p99", "sla", "throughput", "million", "concurrent"]
+    )
+    if has_scale_metrics:
+        _bump("Requirements & Scoping", 3 if words > 10 else 2, f"Quantified scale/SLA: {user_text[:100]}")
     elif "Requirements & Scoping" not in rubric:
-        _bump("Requirements & Scoping", 0, "Awaiting concrete QPS/latency/scale targets.")
+        _bump("Requirements & Scoping", 0, "Awaiting concrete QPS/latency/scale targets.", floor=1)
 
-    if len(state.architecture.nodes) >= 3:
+    n_comps = len(state.architecture.nodes)
+    if n_comps >= 5:
         _bump(
             "System Architecture",
-            1,
-            f"Identified {len(state.architecture.nodes)} components: {', '.join(n.split('[')[0] for n in state.architecture.nodes[:5])}",
+            4 if "System Architecture" not in rubric else 1,
+            f"Identified {n_comps} components: {', '.join(n.split('[')[0] for n in state.architecture.nodes[:5])}",
+            floor=1,
+        )
+    elif n_comps >= 3:
+        _bump(
+            "System Architecture",
+            2 if "System Architecture" not in rubric else 1,
+            f"Identified {n_comps} components: {', '.join(n.split('[')[0] for n in state.architecture.nodes[:5])}",
+            floor=1,
         )
     elif "System Architecture" not in rubric:
-        _bump("System Architecture", 0, "Initial component topology discussed.")
+        _bump("System Architecture", 1 if words >= 12 else 0, "Initial component topology discussed.", floor=1)
 
-    if any(k in lower for k in ["shard", "partition", "cache", "redis", "index", "bm25", "qdrant", "consistent hash", "replication"]):
-        _bump("Scalability & Data", 1, f"Addressed data/scaling mechanism: {user_text[:100]}")
+    scale_hits = sum(
+        1
+        for k in ["shard", "partition", "cache", "redis", "index", "bm25", "qdrant", "consistent hash", "replication", "lua", "token bucket", "sliding window"]
+        if k in lower
+    )
+    if scale_hits >= 2:
+        _bump("Scalability & Data", 3 if "Scalability & Data" not in rubric else 2, f"Detailed scaling/data path: {user_text[:100]}")
+    elif scale_hits == 1:
+        _bump("Scalability & Data", 2 if "Scalability & Data" not in rubric else 1, f"Addressed data/scaling mechanism: {user_text[:100]}")
     elif "Scalability & Data" not in rubric:
-        _bump("Scalability & Data", 0, "Pending sharding, caching, or indexing strategy.")
+        _bump("Scalability & Data", 0, "Pending sharding, caching, or indexing strategy.", floor=1)
 
-    if any(k in lower for k in ["failover", "circuit breaker", "retry", "timeout", "barge-in", "dead letter", "backpressure", "availability", "guardrail"]):
-        _bump("Reliability & Fault Tolerance", 1, f"Covered failure handling: {user_text[:100]}")
+    rel_hits = sum(
+        1
+        for k in ["failover", "circuit breaker", "retry", "timeout", "barge-in", "dead letter", "backpressure", "availability", "guardrail", "fail-open", "pii", "rbac", "degradation", "isolation"]
+        if k in lower
+    )
+    if rel_hits >= 2:
+        _bump("Reliability & Fault Tolerance", 3 if "Reliability & Fault Tolerance" not in rubric else 2, f"Covered resilience & safety: {user_text[:100]}")
+    elif rel_hits == 1:
+        _bump("Reliability & Fault Tolerance", 2 if "Reliability & Fault Tolerance" not in rubric else 1, f"Covered failure handling: {user_text[:100]}")
     elif "Reliability & Fault Tolerance" not in rubric:
-        _bump("Reliability & Fault Tolerance", 0, "Pending failure modes & graceful degradation.")
+        _bump("Reliability & Fault Tolerance", 0, "Pending failure modes & graceful degradation.", floor=1)
 
     fillers = count_filler_words(user_text)
-    if any(k in lower for k in ["trade-off", "tradeoff", "versus", "vs", "instead of", "cost", "because"]):
-        _bump("Trade-offs & Clarity", 1 if fillers <= 2 else 0, f"Articulated trade-offs ({fillers} fillers).")
+    has_tradeoff = any(
+        k in lower for k in ["trade-off", "tradeoff", "trading", "versus", "vs", "instead of", "because", "risk", "overhead"]
+    )
+    if has_tradeoff:
+        _bump("Trade-offs & Clarity", 3 if fillers <= 1 else 2, f"Articulated trade-offs ({fillers} fillers).")
     elif "Trade-offs & Clarity" not in rubric:
-        _bump("Trade-offs & Clarity", 0, f"Baseline clarity check ({fillers} fillers).")
+        _bump("Trade-offs & Clarity", 1 if (words >= 15 and fillers == 0) else 0, f"Baseline clarity check ({fillers} fillers).", floor=1)
 
     return rubric
 

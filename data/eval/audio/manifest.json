@@ -1,0 +1,98 @@
+[
+  {
+    "id": "HES-01",
+    "kind": "hesitation",
+    "pause_ms": 700,
+    "wav_path": "data/eval/audio/hes-01.wav",
+    "part1_duration_ms": 2267.9,
+    "reference_transcript": "We need ten thousand queries per second and sub three hundred millisecond latency across the search cluster."
+  },
+  {
+    "id": "HES-02",
+    "kind": "hesitation",
+    "pause_ms": 720,
+    "wav_path": "data/eval/audio/hes-02.wav",
+    "part1_duration_ms": 2355.6,
+    "reference_transcript": "I would place a Redis semantic cache in front of Qdrant hybrid retrieval and a cross encoder reranker."
+  },
+  {
+    "id": "HES-03",
+    "kind": "hesitation",
+    "pause_ms": 750,
+    "wav_path": "data/eval/audio/hes-03.wav",
+    "part1_duration_ms": 3283.5,
+    "reference_transcript": "To handle database failover we use consistent hashing with circuit breakers and Kafka asynchronous retries."
+  },
+  {
+    "id": "HES-04",
+    "kind": "hesitation",
+    "pause_ms": 680,
+    "wav_path": "data/eval/audio/hes-04.wav",
+    "part1_duration_ms": 2433.9,
+    "reference_transcript": "Because the reranker adds tail latency we should shard the collection and set strict timeout budgets."
+  },
+  {
+    "id": "HES-05",
+    "kind": "hesitation",
+    "pause_ms": 740,
+    "wav_path": "data/eval/audio/hes-05.wav",
+    "part1_duration_ms": 3320.0,
+    "reference_transcript": "For multi tenant access control we filter metadata using pre indexed RBAC payload filters inside Qdrant."
+  },
+  {
+    "id": "HES-06",
+    "kind": "hesitation",
+    "pause_ms": 700,
+    "wav_path": "data/eval/audio/hes-06.wav",
+    "part1_duration_ms": 2266.9,
+    "reference_transcript": "Let us isolate ingestion spikes by buffering document chunks in Kafka before embedding."
+  },
+  {
+    "id": "CMP-01",
+    "kind": "complete",
+    "pause_ms": 0,
+    "wav_path": "data/eval/audio/cmp-01.wav",
+    "part1_duration_ms": 4567.9,
+    "reference_transcript": "Yes, let us start by clarifying the scale and latency requirements."
+  },
+  {
+    "id": "CMP-02",
+    "kind": "complete",
+    "pause_ms": 0,
+    "wav_path": "data/eval/audio/cmp-02.wav",
+    "part1_duration_ms": 5188.2,
+    "reference_transcript": "We need ten thousand queries per second with p95 latency under three hundred milliseconds."
+  },
+  {
+    "id": "CMP-03",
+    "kind": "complete",
+    "pause_ms": 0,
+    "wav_path": "data/eval/audio/cmp-03.wav",
+    "part1_duration_ms": 4283.2,
+    "reference_transcript": "I will shard the vector index across three availability zones with replication."
+  },
+  {
+    "id": "CMP-04",
+    "kind": "complete",
+    "pause_ms": 0,
+    "wav_path": "data/eval/audio/cmp-04.wav",
+    "part1_duration_ms": 4304.2,
+    "reference_transcript": "Adding a circuit breaker protects the gateway from cascading downstream timeouts."
+  },
+  {
+    "id": "CMP-05",
+    "kind": "complete",
+    "pause_ms": 0,
+    "wav_path": "data/eval/audio/cmp-05.wav",
+    "part1_duration_ms": 3616.3,
+    "reference_transcript": "That covers the caching trade offs between memory cost and hit rate."
+  },
+  {
+    "id": "CMP-06",
+    "kind": "complete",
+    "pause_ms": 0,
+    "wav_path": "data/eval/audio/cmp-06.wav",
+    "part1_duration_ms": 3538.6,
+    "reference_transcript": "Okay, let us dive deeper into the reliability bottlenecks."
+  }
+]

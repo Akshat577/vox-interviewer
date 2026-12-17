@@ -29,5 +29,5 @@ jobs:
       - name: Run unit, VAD, barge-in & WebSocket tests
         run: .venv/bin/pytest -v
 
-      - name: Run voice pipeline latency & barge-in gate
-        run: .venv/bin/python -m vox_interviewer.cli evaluate --gate
+      - name: Run voice pipeline latency, adaptive endpointing & rubric gate
+        run: .venv/bin/python -m vox_interviewer.cli evaluate --no-real-providers --gate

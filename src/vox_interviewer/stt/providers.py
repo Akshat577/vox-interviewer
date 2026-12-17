@@ -128,6 +128,7 @@ def build_stt_provider(
     provider: str,
     deepgram_api_key: str | None = None,
     deepgram_model: str = "nova-3",
+    whisper_model_size: str = "tiny.en",
 ) -> STTProvider:
     """Instantiate configured STT provider."""
     if provider == "deepgram":
@@ -135,7 +136,7 @@ def build_stt_provider(
             raise ValueError("DEEPGRAM_API_KEY is required when STT_PROVIDER=deepgram")
         return DeepgramSTTProvider(api_key=deepgram_api_key, model=deepgram_model)
     if provider == "faster_whisper":
-        return FasterWhisperSTTProvider()
+        return FasterWhisperSTTProvider(model_size=whisper_model_size)
     return MockSTTProvider()
 
 

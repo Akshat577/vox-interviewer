@@ -98,15 +98,36 @@ class SessionState(BaseModel):
 
 
 class VoiceBenchmarkReport(BaseModel):
-    """Automated voice pipeline benchmark metrics."""
+    """Automated voice pipeline benchmark metrics (real providers + adaptive endpointing + rubric)."""
 
     generated_at: str
+    providers_label: str = "faster_whisper + piper_tts + rule_based"
     vad_onset_latency_ms: float
     barge_in_cancel_p50_ms: float
     barge_in_cancel_p95_ms: float
     non_streaming_ttfa_ms: float
     clause_streaming_ttfa_ms: float
     ttfa_speedup_factor: float
+    # Real end-to-end latency on spoken English audio
+    real_turns_evaluated: int = 0
+    real_stt_wer: float = 0.0
+    real_stt_p50_ms: float = 0.0
+    real_stt_p95_ms: float = 0.0
+    real_llm_ttft_p50_ms: float = 0.0
+    real_llm_ttft_p95_ms: float = 0.0
+    real_tts_ttfb_p50_ms: float = 0.0
+    real_tts_ttfb_p95_ms: float = 0.0
+    real_e2e_ttfa_p50_ms: float = 0.0
+    real_e2e_ttfa_p95_ms: float = 0.0
+    # Adaptive endpointing before/after premature cut-off comparison
+    fixed_vad_premature_cutoffs: str = ""
+    adaptive_vad_premature_cutoffs: str = ""
+    fixed_vad_complete_delay_p50_ms: float = 0.0
+    adaptive_vad_complete_delay_p50_ms: float = 0.0
+    # Rubric validation against human annotations
+    rubric_human_mae: float = 0.0
+    rubric_within_1pt_acc: float = 0.0
+    rubric_pearson_r: float = 0.0
     rubric_tool_call_accuracy: float
     sessions_persisted: int
     gate_passed: bool

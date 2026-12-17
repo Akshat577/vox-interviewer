@@ -120,9 +120,11 @@ def create_app(
             provider=c.stt_provider,
             deepgram_api_key=c.deepgram_api_key,
             deepgram_model=c.deepgram_model,
+            whisper_model_size=c.whisper_model_size,
         )
         tts = build_tts_provider(
             provider=c.tts_provider,
+            piper_voice_path=c.piper_voice_path,
             cartesia_api_key=c.cartesia_api_key,
             cartesia_voice_id=c.cartesia_voice_id,
             elevenlabs_api_key=c.elevenlabs_api_key,

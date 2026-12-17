@@ -1,0 +1,241 @@
+[
+  {
+    "id": "RUB-01",
+    "scenario_id": "hybrid_rag_search",
+    "quality_tier": "weak",
+    "turns": [
+      "I think we can just put all the PDFs into a vector database and call an LLM to answer user questions."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 1,
+      "System Architecture": 2,
+      "Scalability & Data": 1,
+      "Reliability & Fault Tolerance": 1,
+      "Trade-offs & Clarity": 2
+    }
+  },
+  {
+    "id": "RUB-02",
+    "scenario_id": "hybrid_rag_search",
+    "quality_tier": "weak",
+    "turns": [
+      "Um, we basically use like Python and a server and maybe, uh, save stuff in a database so users can search."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 1,
+      "System Architecture": 1,
+      "Scalability & Data": 1,
+      "Reliability & Fault Tolerance": 1,
+      "Trade-offs & Clarity": 1
+    }
+  },
+  {
+    "id": "RUB-03",
+    "scenario_id": "hybrid_rag_search",
+    "quality_tier": "mid",
+    "turns": [
+      "We need low latency under 400ms for about 2000 QPS across 10 million documents.",
+      "I will put an API gateway in front of Qdrant vector search and a Redis cache."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 4,
+      "System Architecture": 3,
+      "Scalability & Data": 3,
+      "Reliability & Fault Tolerance": 2,
+      "Trade-offs & Clarity": 2
+    }
+  },
+  {
+    "id": "RUB-04",
+    "scenario_id": "hybrid_rag_search",
+    "quality_tier": "strong",
+    "turns": [
+      "Let's target 10k QPS, sub-400ms p95 retrieval latency, and 100M documents with strict tenant RBAC.",
+      "An API gateway authenticates JWTs and routes to Redis semantic cache, Qdrant dense plus BM25 sparse retrieval with RRF, and a cross-encoder reranker.",
+      "We shard Qdrant by tenant hash, enforce pre-filter RBAC payloads instead of post-filtering because post-filtering drops recall, and add a circuit breaker that degrades from reranking to hybrid RRF if GPU latency spikes, plus Kafka for async re-indexing."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 5,
+      "System Architecture": 5,
+      "Scalability & Data": 5,
+      "Reliability & Fault Tolerance": 5,
+      "Trade-offs & Clarity": 5
+    }
+  },
+  {
+    "id": "RUB-05",
+    "scenario_id": "realtime_voice_agent",
+    "quality_tier": "weak",
+    "turns": [
+      "The user records an audio file, uploads it to REST, Whisper transcribes it, and we play an MP3 back."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 1,
+      "System Architecture": 2,
+      "Scalability & Data": 1,
+      "Reliability & Fault Tolerance": 1,
+      "Trade-offs & Clarity": 2
+    }
+  },
+  {
+    "id": "RUB-06",
+    "scenario_id": "realtime_voice_agent",
+    "quality_tier": "mid",
+    "turns": [
+      "We want sub-500ms turn latency for 50k concurrent WebRTC voice sessions.",
+      "Audio flows through LiveKit WebRTC to Silero VAD, Deepgram streaming STT, an LLM, and Cartesia streaming TTS."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 4,
+      "System Architecture": 4,
+      "Scalability & Data": 2,
+      "Reliability & Fault Tolerance": 2,
+      "Trade-offs & Clarity": 3
+    }
+  },
+  {
+    "id": "RUB-07",
+    "scenario_id": "realtime_voice_agent",
+    "quality_tier": "strong",
+    "turns": [
+      "We need sub-500ms turn-to-first-audio across 50k concurrent WebRTC and SIP calls with instant mid-sentence barge-in.",
+      "LiveKit SFU streams 20ms PCM frames into Silero VAD and Deepgram Nova-3 STT, while a clause-chunked LLM feeds Cartesia streaming TTS and persists session state in Redis and PostgreSQL.",
+      "For barge-in reliability, a 180ms sustained speech window cancels the active TTS asyncio task and flushes the client jitter buffer, while we trade off slight extra STT calls during adaptive soft-endpointing to avoid premature cut-offs, using circuit breakers for fallback TTS."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 5,
+      "System Architecture": 5,
+      "Scalability & Data": 4,
+      "Reliability & Fault Tolerance": 5,
+      "Trade-offs & Clarity": 5
+    }
+  },
+  {
+    "id": "RUB-08",
+    "scenario_id": "llm_gateway_cache",
+    "quality_tier": "mid",
+    "turns": [
+      "We want to support 20k RPS and cut OpenAI costs using a proxy.",
+      "The API gateway calls Presidio for PII redaction, checks Redis vector cache, and forwards misses to vLLM."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 3,
+      "System Architecture": 4,
+      "Scalability & Data": 3,
+      "Reliability & Fault Tolerance": 2,
+      "Trade-offs & Clarity": 2
+    }
+  },
+  {
+    "id": "RUB-09",
+    "scenario_id": "llm_gateway_cache",
+    "quality_tier": "strong",
+    "turns": [
+      "We need 20k RPS with <40ms gateway overhead, zero PII leakage, and multi-provider failover.",
+      "Requests hit our API gateway, run Presidio PII redaction and prompt injection guardrails, query a Redis vector semantic cache, and route misses via a model router to vLLM clusters with Langfuse telemetry.",
+      "We shard Redis by tenant key for isolation, use circuit breakers and retry budgets across upstream providers, and trade off a strict 0.94 cosine threshold instead of 0.85 because false semantic cache hits risk leaking wrong answers."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 5,
+      "System Architecture": 5,
+      "Scalability & Data": 5,
+      "Reliability & Fault Tolerance": 5,
+      "Trade-offs & Clarity": 5
+    }
+  },
+  {
+    "id": "RUB-10",
+    "scenario_id": "distributed_rate_limiter",
+    "quality_tier": "weak",
+    "turns": [
+      "Just store a counter in SQL for every user and reject requests when it goes over the limit."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 1,
+      "System Architecture": 2,
+      "Scalability & Data": 1,
+      "Reliability & Fault Tolerance": 1,
+      "Trade-offs & Clarity": 2
+    }
+  },
+  {
+    "id": "RUB-11",
+    "scenario_id": "distributed_rate_limiter",
+    "quality_tier": "mid",
+    "turns": [
+      "We need 1 million RPS globally with under 5ms rate-limit overhead.",
+      "The API gateway and load balancer run sliding window counters backed by a Redis cluster partitioned with consistent hashing."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 4,
+      "System Architecture": 4,
+      "Scalability & Data": 4,
+      "Reliability & Fault Tolerance": 2,
+      "Trade-offs & Clarity": 2
+    }
+  },
+  {
+    "id": "RUB-12",
+    "scenario_id": "distributed_rate_limiter",
+    "quality_tier": "strong",
+    "turns": [
+      "We need 1M RPS globally with sub-5ms p99 latency overhead and graceful degradation.",
+      "Load balancers and API gateways enforce token buckets using local in-memory counters synced asynchronously with a sharded Redis cluster using consistent hashing and Lua scripts.",
+      "When a regional Redis shard partitions, a circuit breaker triggers fail-open local rate limits instead of blocking healthy traffic, trading strict global consistency for high availability and lower tail latency."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 5,
+      "System Architecture": 5,
+      "Scalability & Data": 5,
+      "Reliability & Fault Tolerance": 5,
+      "Trade-offs & Clarity": 5
+    }
+  },
+  {
+    "id": "RUB-13",
+    "scenario_id": "hybrid_rag_search",
+    "quality_tier": "mid",
+    "turns": [
+      "Latency should stay below 350ms at 3k QPS, and we must prevent prompt injections.",
+      "We combine BM25 sparse search and vector search with a guardrail service, though um like we still need to decide how to shard the index."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 4,
+      "System Architecture": 3,
+      "Scalability & Data": 3,
+      "Reliability & Fault Tolerance": 3,
+      "Trade-offs & Clarity": 2
+    }
+  },
+  {
+    "id": "RUB-14",
+    "scenario_id": "llm_gateway_cache",
+    "quality_tier": "weak",
+    "turns": [
+      "We can call OpenAI directly from the frontend with an API key and maybe log errors to a file."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 1,
+      "System Architecture": 1,
+      "Scalability & Data": 1,
+      "Reliability & Fault Tolerance": 1,
+      "Trade-offs & Clarity": 1
+    }
+  },
+  {
+    "id": "RUB-15",
+    "scenario_id": "realtime_voice_agent",
+    "quality_tier": "mid",
+    "turns": [
+      "For 10k concurrent voice calls under 600ms latency, we use WebRTC, Silero VAD, streaming STT and TTS, and Redis session state.",
+      "We choose WebRTC over plain HTTP polling because bidirectional UDP audio avoids head-of-line blocking, and add timeouts on tool calls."
+    ],
+    "human_scores": {
+      "Requirements & Scoping": 4,
+      "System Architecture": 4,
+      "Scalability & Data": 3,
+      "Reliability & Fault Tolerance": 3,
+      "Trade-offs & Clarity": 4
+    }
+  }
+]

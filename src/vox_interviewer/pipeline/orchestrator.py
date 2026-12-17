@@ -19,7 +19,7 @@ from vox_interviewer.agent.interviewer import (
     extract_architecture_update,
 )
 from vox_interviewer.agent.scenarios import get_scenario
-from vox_interviewer.audio.vad import StreamingVAD, VADEventType
+from vox_interviewer.audio.vad import StreamingVAD, VADEventType, is_utterance_complete
 from vox_interviewer.config import Settings
 from vox_interviewer.models import (
     AgentTurnState,
@@ -63,6 +63,9 @@ class VoiceSessionOrchestrator:
             rms_threshold=settings.vad_speech_rms_threshold,
             barge_in_ms=settings.vad_barge_in_ms,
             endpoint_silence_ms=settings.vad_endpoint_silence_ms,
+            adaptive_endpointing=settings.adaptive_endpointing,
+            soft_endpoint_ms=settings.vad_soft_endpoint_ms,
+            hard_endpoint_ms=settings.vad_hard_endpoint_ms,
         )
 
         existing = store.get_session(session_id)
@@ -111,6 +114,30 @@ class VoiceSessionOrchestrator:
             self._user_speech_start_ts = time.perf_counter()
             self.state.turn_state = AgentTurnState.LISTENING
             await self.emit({"type": "turn_state", "turn_state": self.state.turn_state.value})
+            return
+
+        if vad_res.event == VADEventType.SOFT_ENDPOINT and vad_res.utterance_pcm:
+            t_stt0 = time.perf_counter()
+            partial_text = await self.stt.transcribe(
+                vad_res.utterance_pcm, sample_rate=self.settings.sample_rate
+            )
+            stt_ms = round((time.perf_counter() - t_stt0) * 1000.0, 2)
+            complete, reason = is_utterance_complete(partial_text)
+            if complete:
+                finalized = self.vad.resolve_soft_endpoint(is_complete=True)
+                if finalized:
+                    dur_s = max(0.2, len(finalized) / (self.settings.sample_rate * 2))
+                    await self.handle_user_utterance(
+                        partial_text.strip(), stt_ms=stt_ms, speech_duration_s=dur_s
+                    )
+            else:
+                await self.emit(
+                    {
+                        "type": "vad_patience_extended",
+                        "partial_text": partial_text,
+                        "reason": reason,
+                    }
+                )
             return
 
         if vad_res.event == VADEventType.SPEECH_END and vad_res.utterance_pcm:

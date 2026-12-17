@@ -1,0 +1,98 @@
+{
+  "mae": 0.467,
+  "within_1pt_acc": 0.92,
+  "within_1pt_str": "69/75",
+  "pearson_r": 0.9552,
+  "per_case": [
+    {
+      "id": "RUB-01",
+      "tier": "weak",
+      "pred_total": 7,
+      "human_total": 7
+    },
+    {
+      "id": "RUB-02",
+      "tier": "weak",
+      "pred_total": 6,
+      "human_total": 5
+    },
+    {
+      "id": "RUB-03",
+      "tier": "mid",
+      "pred_total": 12,
+      "human_total": 14
+    },
+    {
+      "id": "RUB-04",
+      "tier": "strong",
+      "pred_total": 24,
+      "human_total": 25
+    },
+    {
+      "id": "RUB-05",
+      "tier": "weak",
+      "pred_total": 7,
+      "human_total": 7
+    },
+    {
+      "id": "RUB-06",
+      "tier": "mid",
+      "pred_total": 9,
+      "human_total": 15
+    },
+    {
+      "id": "RUB-07",
+      "tier": "strong",
+      "pred_total": 18,
+      "human_total": 24
+    },
+    {
+      "id": "RUB-08",
+      "tier": "mid",
+      "pred_total": 13,
+      "human_total": 14
+    },
+    {
+      "id": "RUB-09",
+      "tier": "strong",
+      "pred_total": 23,
+      "human_total": 25
+    },
+    {
+      "id": "RUB-10",
+      "tier": "weak",
+      "pred_total": 7,
+      "human_total": 7
+    },
+    {
+      "id": "RUB-11",
+      "tier": "mid",
+      "pred_total": 14,
+      "human_total": 16
+    },
+    {
+      "id": "RUB-12",
+      "tier": "strong",
+      "pred_total": 24,
+      "human_total": 25
+    },
+    {
+      "id": "RUB-13",
+      "tier": "mid",
+      "pred_total": 13,
+      "human_total": 15
+    },
+    {
+      "id": "RUB-14",
+      "tier": "weak",
+      "pred_total": 7,
+      "human_total": 5
+    },
+    {
+      "id": "RUB-15",
+      "tier": "mid",
+      "pred_total": 19,
+      "human_total": 18
+    }
+  ]
+}

@@ -29,20 +29,35 @@ def serve(
 
 @app.command()
 def evaluate(
+    real_providers: Annotated[
+        bool,
+        typer.Option(help="Run real STT/TTS benchmark on spoken WAV fixtures (requires local-speech or API keys)"),
+    ] = True,
     gate: Annotated[bool, typer.Option(help="Exit non-zero if CI quality gate fails")] = False,
 ) -> None:
-    """Run automated VAD, barge-in cancellation, clause-streaming TTFA, and rubric benchmarks."""
+    """Run real-provider latency, adaptive endpointing, barge-in, and rubric validation benchmarks."""
     settings = get_settings()
-    report = asyncio.run(run_voice_benchmark_async(settings=settings, write_reports=True))
+    report = asyncio.run(
+        run_voice_benchmark_async(
+            settings=settings,
+            real_providers=real_providers,
+            write_reports=True,
+        )
+    )
 
-    table = Table(title="VoxInterviewer Voice Pipeline Benchmark")
+    table = Table(title=f"VoxInterviewer Benchmark ({report.providers_label})")
     table.add_column("Metric")
     table.add_column("Measured", justify="right")
+    if report.real_turns_evaluated > 0:
+        table.add_row("Real STT p50 / p95 (WER)", f"{report.real_stt_p50_ms:.1f} / {report.real_stt_p95_ms:.1f} ms (WER {report.real_stt_wer:.3f})")
+        table.add_row("LLM TTFT p50 / p95", f"{report.real_llm_ttft_p50_ms:.1f} / {report.real_llm_ttft_p95_ms:.1f} ms")
+        table.add_row("Real TTS TTFB p50 / p95", f"{report.real_tts_ttfb_p50_ms:.1f} / {report.real_tts_ttfb_p95_ms:.1f} ms")
+        table.add_row("Real E2E TTFA p50 / p95", f"{report.real_e2e_ttfa_p50_ms:.1f} / {report.real_e2e_ttfa_p95_ms:.1f} ms")
+        table.add_row("Premature Cut-Offs (Fixed -> Adaptive)", f"{report.fixed_vad_premature_cutoffs} -> {report.adaptive_vad_premature_cutoffs}")
     table.add_row("VAD Onset Detection", f"{report.vad_onset_latency_ms:.1f} ms")
     table.add_row("Barge-In Cancel p50 / p95", f"{report.barge_in_cancel_p50_ms:.2f} / {report.barge_in_cancel_p95_ms:.2f} ms")
-    table.add_row("Non-Streaming TTFA", f"{report.non_streaming_ttfa_ms:.1f} ms")
     table.add_row("Clause-Streaming TTFA", f"{report.clause_streaming_ttfa_ms:.1f} ms ({report.ttfa_speedup_factor:.2f}x)")
-    table.add_row("Rubric & Arch Tool Accuracy", f"{report.rubric_tool_call_accuracy:.3f}")
+    table.add_row("Rubric vs Human (MAE / ±1pt / r)", f"{report.rubric_human_mae:.3f} / {report.rubric_within_1pt_acc:.3f} / {report.rubric_pearson_r:.3f}")
     console.print(table)
 
     for chk in report.gate_checks:

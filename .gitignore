@@ -6,6 +6,7 @@ __pycache__/
 .env
 data/*.db
 data/*.sqlite*
+data/voices/
 dist/
 build/
 .DS_Store

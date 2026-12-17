@@ -27,14 +27,19 @@ class Settings(BaseSettings):
     vad_speech_rms_threshold: float = Field(default=0.018, ge=0.001, le=0.5)
     vad_barge_in_ms: int = Field(default=180, ge=40, le=1000)
     vad_endpoint_silence_ms: int = Field(default=520, ge=150, le=3000)
+    adaptive_endpointing: bool = True
+    vad_soft_endpoint_ms: int = Field(default=480, ge=150, le=1500)
+    vad_hard_endpoint_ms: int = Field(default=1150, ge=500, le=4000)
 
     # STT configuration
     stt_provider: Literal["mock", "deepgram", "faster_whisper"] = "mock"
     deepgram_api_key: str | None = None
     deepgram_model: str = "nova-3"
+    whisper_model_size: str = "tiny.en"
 
     # TTS configuration
-    tts_provider: Literal["mock", "cartesia", "elevenlabs", "openai"] = "mock"
+    tts_provider: Literal["mock", "piper", "cartesia", "elevenlabs", "openai"] = "mock"
+    piper_voice_path: str = "./data/voices/en_US-amy-low.onnx"
     cartesia_api_key: str | None = None
     cartesia_voice_id: str = "a0e99841-438c-4a64-b679-ae501e7d6091"
     elevenlabs_api_key: str | None = None

@@ -1,12 +1,14 @@
 """Unit tests for live architecture extraction, rubric scoring, and SQLite persistence."""
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 from vox_interviewer.agent.interviewer import (
     count_filler_words,
     evaluate_rubric_turn,
     extract_architecture_update,
 )
+from vox_interviewer.eval.benchmark import validate_rubric_against_gold
 from vox_interviewer.models import InterviewStage, SessionState
 from vox_interviewer.storage.sqlite_store import SQLiteSessionStore
 
@@ -44,3 +46,11 @@ def test_architecture_and_rubric_tools_update_and_persist() -> None:
 
 def test_filler_word_counter() -> None:
     assert count_filler_words("Um, we basically use like Redis and uh Qdrant.") == 4
+
+
+def test_rubric_correlates_with_human_gold_set() -> None:
+    gold_path = Path(__file__).resolve().parents[1] / "data" / "eval" / "rubric_gold_set.json"
+    metrics = validate_rubric_against_gold(gold_path)
+    assert metrics["within_1pt_acc"] >= 0.85
+    assert metrics["pearson_r"] >= 0.85
+

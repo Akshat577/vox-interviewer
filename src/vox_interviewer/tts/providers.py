@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Protocol
 
 import httpx
@@ -108,6 +109,37 @@ class OpenAIStreamingTTS:
                     yield chunk
 
 
+class PiperStreamingTTS:
+    """Local ONNX neural TTS via piper-tts streaming 16kHz PCM16 audio chunks."""
+
+    def __init__(
+        self,
+        voice_path: str = "./data/voices/en_US-amy-low.onnx",
+        chunk_bytes: int = 1280,
+    ) -> None:
+        from piper_tts import PiperVoice
+
+        vpath = Path(voice_path)
+        if not vpath.exists():
+            vpath.parent.mkdir(parents=True, exist_ok=True)
+            from piper_tts.download_voices import download_voice
+
+            download_voice(vpath.stem, vpath.parent)
+
+        self._voice = PiperVoice.load(str(vpath))
+        self._chunk_bytes = chunk_bytes
+
+    async def synthesize_stream(self, text: str, sample_rate: int = 16000) -> AsyncIterator[bytes]:
+        if not text.strip():
+            return
+        chunks = await asyncio.to_thread(lambda: list(self._voice.synthesize(text)))
+        for audio_chunk in chunks:
+            pcm = audio_chunk.audio_int16_bytes
+            for i in range(0, len(pcm), self._chunk_bytes):
+                yield pcm[i : i + self._chunk_bytes]
+                await asyncio.sleep(0)
+
+
 class MockStreamingTTS:
     """Real-time chunked PCM16 synthesizer for offline playback & barge-in testing."""
 
@@ -133,6 +165,7 @@ class MockStreamingTTS:
 
 def build_tts_provider(
     provider: str,
+    piper_voice_path: str = "./data/voices/en_US-amy-low.onnx",
     cartesia_api_key: str | None = None,
     cartesia_voice_id: str = "",
     elevenlabs_api_key: str | None = None,
@@ -140,6 +173,8 @@ def build_tts_provider(
     openai_api_key: str | None = None,
 ) -> TTSProvider:
     """Instantiate configured streaming TTS provider."""
+    if provider == "piper":
+        return PiperStreamingTTS(voice_path=piper_voice_path)
     if provider == "cartesia":
         if not cartesia_api_key:
             raise ValueError("CARTESIA_API_KEY is required when TTS_PROVIDER=cartesia")

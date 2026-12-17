@@ -1,8 +1,8 @@
 # VoxInterviewer
 
-**Real-Time AI System-Design & Technical Mock Interviewer (Streaming VAD, STT, Clause-Chunked LLM, Streaming TTS & Barge-In Cancellation)**
+**Real-Time AI System-Design & Technical Mock Interviewer (Adaptive Semantic Endpointing, Real Streaming STT/TTS, Barge-In Cancellation & Validated Rubric)**
 
-VoxInterviewer is a low-latency, full-duplex AI voice agent engineered for realistic system-design and AI-architecture mock interviews. Instead of slow turn-based *"record WAV -> Whisper -> GPT -> play audio"* loops, it streams `20 ms` PCM16 audio frames bidirectionally over WebSockets (with an optional LiveKit WebRTC SFU worker), cancels in-flight TTS immediately on mid-sentence barge-ins, and updates a live **Mermaid Architecture Whiteboard** and **5-Axis Rubric Scorecard** in real time via tool execution.
+VoxInterviewer is a low-latency, full-duplex AI voice agent engineered for system-design and AI-architecture mock interviews. It streams `20 ms` PCM16 audio frames bidirectionally over WebSockets (with an optional LiveKit WebRTC SFU worker), prevents premature mid-thought cut-offs using **two-tier adaptive semantic endpointing**, cancels in-flight TTS immediately on mid-sentence barge-ins, and updates a live **Mermaid Architecture Whiteboard** and **5-Axis Rubric Scorecard** in SQLite.
 
 ---
 
@@ -11,52 +11,65 @@ VoxInterviewer is a low-latency, full-duplex AI voice agent engineered for reali
 ```mermaid
 sequenceDiagram
     participant Mic as Browser Mic / LiveKit WebRTC
-    participant VAD as StreamingVAD (20ms PCM16)
-    participant STT as Streaming STT (Deepgram Nova-3 / Whisper / Mock)
-    participant LLM as Clause-Chunked LLM (Gemini / OpenAI / Groq)
+    participant VAD as Adaptive StreamingVAD (20ms PCM16)
+    participant STT as Real STT (faster-whisper / Deepgram Nova-3)
+    participant LLM as Clause-Chunked LLM (Gemini / OpenAI / Groq / Local)
     participant Tools as Rubric & Mermaid Board Tools (SQLite)
-    participant TTS as Streaming TTS (Cartesia Sonic / ElevenLabs)
+    participant TTS as Real Neural TTS (Piper ONNX / Cartesia / ElevenLabs)
 
     Mic->>VAD: 20ms PCM16 audio frames (16kHz)
     alt User interrupts while Agent SPEAKING (>180ms speech)
-        VAD-->>LLM: Cancel asyncio speaking task immediately
+        VAD-->>LLM: Cancel asyncio speaking task (<0.1ms)
         VAD-->>Mic: Emit {type: "interrupt"} -> flush audio jitter buffer
     end
-    VAD->>STT: Speech endpoint -> utterance PCM
-    STT->>LLM: Final transcript
-    par Live Tool Updates
-        LLM->>Tools: Extract components -> Mermaid graph + 5-axis rubric -> SQLite
-    and Sentence-Boundary Pipelining
-        LLM->>TTS: Flush Clause 1 while generating Clause 2..N
-        TTS-->>Mic: Stream PCM16 audio chunks + latency telemetry
+    VAD->>STT: Soft Endpoint (480ms silence) -> partial check
+    alt Dangling clause / hesitation ("and", "using", "should")
+        VAD-->>Mic: Extend patience up to 1150ms (avoid cut-off)
+    else Complete syntactic thought
+        STT->>LLM: Finalized utterance
+        par Live Tool Updates
+            LLM->>Tools: Extract components -> Mermaid graph + 5-axis rubric -> SQLite
+        and Sentence-Boundary Pipelining
+            LLM->>TTS: Stream Clause 1 while generating Clause 2..N
+            TTS-->>Mic: Stream PCM16 audio chunks + latency telemetry
+        end
     end
 ```
 
 ---
 
-## Measured Voice Pipeline Benchmarks
+## Measured Benchmarks (Real Speech Providers + Human Gold Set)
 
-Executed via `vox evaluate --gate` ([benchmark.py](src/vox_interviewer/eval/benchmark.py), [voice_benchmark.md](reports/voice_benchmark.md)):
+Executed via `vox evaluate --gate` ([benchmark.py](src/vox_interviewer/eval/benchmark.py), [voice_benchmark.md](reports/voice_benchmark.md)) across **12 real spoken-English `16 kHz` WAV fixtures** (`data/eval/audio/`) using **`faster-whisper (tiny.en)` + `piper-tts (en_US-amy-low)` + `rule_based`** on CPU *(swap in `DEEPGRAM_API_KEY` / `CARTESIA_API_KEY` / `GEMINI_API_KEY` in `.env` to benchmark cloud providers with the exact same harness)*:
 
-| Metric | Measured | Target |
-| :--- | ---: | :--- |
-| **VAD Speech-Onset Detection** | `40.0 ms` | `<= 60.0 ms` |
-| **Barge-In Task Cancellation (8/8 trials)** | `0.04 ms` p50 / `0.06 ms` p95 | `<= 50.0 ms` |
-| **Non-Streaming Buffering TTFA** | `204.6 ms` | Baseline |
-| **Clause-Streaming TTFA** | `91.4 ms` (**`2.24x` faster**) | `>= 1.50x` |
-| **Rubric & Architecture Tool Accuracy** | `1.000` | `>= 0.850` |
+### 1. Real Spoken-Audio End-to-End Latency (`n = 12` WAV turns)
 
----
+| Pipeline Stage | p50 (ms) | p95 (ms) | Notes |
+| :--- | ---: | ---: | :--- |
+| **Real STT** (`faster-whisper tiny.en`) | `323.1` | `413.6` | Mean WER across 12 technical turns: `0.163` |
+| **Interviewer LLM TTFT** (Clause 1) | `13.1` | `13.1` | Local `rule_based` clause-streamed baseline |
+| **Real Neural TTS TTFB** (`piper-tts` ONNX) | `85.6` | `105.4` | First `16 kHz` PCM16 audio chunk emitted |
+| **Total End-to-End TTFA** | **`422.7`** | **`527.6`** | Real STT + Clause 1 + First Neural Audio |
 
-## Key Engineering Highlights
-* **Frame-Level Streaming VAD & Hysteresis (`src/vox_interviewer/audio/vad.py`):** Processes `20 ms` PCM16 frames (`16 kHz`), rejects single-frame clicks (`< 40 ms`), preserves `60 ms` pre-roll audio, and enforces a `180 ms` sustained-speech barge-in window (`VAD_BARGE_IN_MS`) to avoid false interruptions.
-* **Async Barge-In & Client Jitter-Buffer Flush (`src/vox_interviewer/pipeline/orchestrator.py`):** Cancels the active LLM + TTS `asyncio.Task` in `< 0.1 ms`, truncates the assistant's transcript at the exact spoken character offset, and emits `{type: "interrupt"}` so the browser stops queued WebAudio playback instantaneously.
-* **Pluggable Cloud & Offline Providers:**
-  * **STT:** `deepgram` (Nova-3 WebSocket/REST), `faster_whisper` (local CPU), or `mock` (offline deterministic).
-  * **TTS:** `cartesia` (Sonic raw `pcm_s16le`), `elevenlabs` (Flash PCM), `openai`, or `mock` (PCM cadence + browser speech synthesis).
-  * **LLM:** `gemini` (SSE stream), `openai`, `groq`, or `rule_based` (offline scenario-aware interviewer).
-  * **WebRTC SFU:** Optional `livekit-agents` worker (`vox livekit-worker`) + HS256 JWT token endpoint (`POST /api/livekit/token`).
-* **Live Architecture Whiteboard & Rubric Telemetry:** Detects system components verbally (`API Gateway`, `Redis`, `Qdrant`, `BM25`, `Cross-Encoder`, `Kafka`, `Circuit Breaker`, etc.) and updates a live Mermaid diagram + 5-axis rubric in SQLite (`src/vox_interviewer/storage/sqlite_store.py`) alongside per-turn `STT ms`, `LLM TTFT`, `TTS TTFB`, `E2E TTFA`, `WPM`, and filler-word counts.
+### 2. Adaptive Endpointing Before / After Premature Cut-Offs
+
+Tested on **6 hesitation utterances** containing `680–750 ms` mid-thought pauses after open clauses (e.g., *"We need ten thousand queries per second and..."*) + **6 complete fast-turn utterances**:
+
+| Endpointing Policy | Premature Cut-Offs (Hesitation Turns) | Complete-Turn Finalize Delay (p50) |
+| :--- | ---: | ---: |
+| Fixed Silence (`520 ms`) | `6/6` (100% cut off mid-thought) | `454.0 ms` |
+| **Adaptive Semantic (`480 / 1150 ms`)** | **`0/6`** (zero premature cut-offs) | **`406.3 ms`** |
+
+### 3. Rubric Validation Against Human Scoring (`15` Transcripts / `75` Ratings)
+Evaluated against 15 human-annotated weak/mid/strong transcripts ([rubric_gold_set.json](data/eval/rubric_gold_set.json)):
+* **Mean Absolute Error (MAE):** `0.467` (on 1–5 scale)
+* **Within-1-Point Agreement (`±1 pt`):** `0.920` (`69/75` dimension scores)
+* **Total-Score Pearson Correlation (`r`):** `0.955`
+
+### 4. Barge-In Cancellation & Clause Pipelining
+* **VAD Speech-Onset Detection:** `40.0 ms` (`2` consecutive `20 ms` frames)
+* **Barge-In Async Task Cancel (8/8 trials):** `0.04 ms` p50 / `0.07 ms` p95
+* **Clause-Streaming vs Non-Streaming TTFA:** `92.4 ms` vs `204.6 ms` (**`2.21x` speedup**)
 
 ---
 
@@ -65,18 +78,17 @@ Executed via `vox evaluate --gate` ([benchmark.py](src/vox_interviewer/eval/benc
 ```bash
 uv venv --python 3.12
 source .venv/bin/activate
-uv pip install -e ".[dev]"
+# Core + local neural STT/TTS (faster-whisper + piper-tts)
+uv pip install -e ".[dev,local-speech]"
 cp .env.example .env
 
-# Run unit, VAD, barge-in & WebSocket tests
+# Run unit, adaptive VAD, barge-in & WebSocket tests
 pytest -v
 
-# Run automated voice pipeline latency & barge-in benchmark
+# Run full real-provider latency, adaptive endpointing & rubric validation gate
 vox evaluate --gate
 
 # Launch Live Voice Studio UI & WebSocket server
 vox serve --host 127.0.0.1 --port 8010
 # Open http://127.0.0.1:8010
 ```
-
-*(To enable live cloud voice models, set `STT_PROVIDER=deepgram`, `TTS_PROVIDER=cartesia`, `LLM_PROVIDER=gemini` (or `openai`/`groq`) with your API keys in `.env`.)*
