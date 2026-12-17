@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoxInterviewer — Real-Time AI System-Design Voice Agent</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --panel-2: #182235;
+      --border: #27354d;
+      --text: #e8eef8;
+      --muted: #93a4be;
+      --cyan: #38bdf8;
+      --indigo: #818cf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      padding: 14px 24px; border-bottom: 1px solid var(--border); background: #0d1320;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .pill {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--muted);
+    }
+    .pill.speaking { border-color: var(--cyan); color: var(--cyan); }
+    .pill.listening { border-color: var(--green); color: var(--green); }
+    .pill.interrupted { border-color: var(--amber); color: var(--amber); }
+    .container { max-width: 1320px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .topbar { display: grid; grid-template-columns: 1fr 1fr auto auto auto; gap: 10px; align-items: center; }
+    @media (max-width: 960px) { .topbar { grid-template-columns: 1fr; } }
+    select, input[type="text"] {
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+      padding: 9px 12px; border-radius: 8px; font-size: 13px;
+    }
+    button {
+      background: linear-gradient(135deg, var(--cyan), var(--indigo)); color: #06101d;
+      border: none; border-radius: 8px; padding: 9px 16px; font-weight: 700; cursor: pointer; font-size: 13px;
+    }
+    button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    button.warn { background: rgba(251, 191, 36, 0.16); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.45); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .grid-main { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+    @media (max-width: 1000px) { .grid-main { grid-template-columns: 1fr; } }
+    .transcript-box { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+    .msg { padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; }
+    .msg.assistant { background: #152238; border: 1px solid #263b5e; }
+    .msg.user { background: #132924; border: 1px solid #224b40; align-self: flex-end; max-width: 88%; }
+    .msg-role { font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 4px; color: var(--muted); }
+    .rubric-row { display: grid; grid-template-columns: 190px 1fr 44px; gap: 10px; align-items: center; font-size: 12px; margin-bottom: 8px; }
+    .bar-bg { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--green)); transition: width 0.25s; }
+    pre.mermaid-src { background: var(--panel-2); padding: 12px; border-radius: 8px; font-size: 12px; overflow: auto; border: 1px solid var(--border); }
+    canvas#waveCanvas { width: 100%; height: 56px; background: var(--panel-2); border-radius: 8px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <strong style="font-size:17px;">VoxInterviewer</strong>
+      <span class="pill">Streaming VAD + STT + Clause-Chunked LLM + TTS</span>
+      <span id="stateBadge" class="pill">IDLE</span>
+      <span id="stageBadge" class="pill">Stage: intro</span>
+    </div>
+    <div id="healthBanner" class="pill">Connecting...</div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="topbar">
+        <select id="scenarioSelect"></select>
+        <select id="personaSelect">
+          <option value="staff_engineer">Staff Systems Engineer</option>
+          <option value="ai_lead">Principal AI Platform Lead</option>
+          <option value="startup_cto">Fast-Paced Startup CTO</option>
+        </select>
+        <button id="connectBtn">Start Interview</button>
+        <button id="micBtn" class="secondary" disabled>Start Mic Stream</button>
+        <button id="bargeBtn" class="warn" disabled>Simulate Barge-In</button>
+      </div>
+      <div style="margin-top:12px;">
+        <canvas id="waveCanvas" width="900" height="56"></canvas>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+        <input id="textInput" type="text" style="flex:1;min-width:260px;" placeholder="Speak via Mic or type a simulated spoken answer (e.g., 'We need 10k QPS, sub-300ms p95, Redis semantic cache, Qdrant, and a cross-encoder reranker')..." />
+        <button id="sendTextBtn" class="secondary" disabled>Send Turn</button>
+      </div>
+    </section>
+
+    <div class="grid-main">
+      <section class="card">
+        <h3 style="margin:0 0 10px;font-size:15px;">Live Interview Transcript</h3>
+        <div id="transcriptBox" class="transcript-box"></div>
+      </section>
+
+      <div style="display:grid;gap:16px;">
+        <section class="card">
+          <h3 style="margin:0 0 10px;font-size:15px;">Live 5-Axis Rubric Scorecard</h3>
+          <div id="rubricBox" style="font-size:13px;color:var(--muted);">Scores update dynamically via tool calls as you answer.</div>
+        </section>
+
+        <section class="card">
+          <h3 style="margin:0 0 10px;font-size:15px;">Live Extracted Architecture Board</h3>
+          <pre id="archBox" class="mermaid-src">flowchart LR
+  Client[Candidate / Client] --> APIGW[API Gateway]</pre>
+        </section>
+      </div>
+    </div>
+
+    <section class="card">
+      <h3 style="margin:0 0 10px;font-size:15px;">Per-Turn Latency Waterfall & Barge-In Telemetry</h3>
+      <table>
+        <thead>
+          <tr><th>Turn</th><th>Stage</th><th>STT (ms)</th><th>LLM TTFT</th><th>TTS TTFB</th><th>E2E TTFA</th><th>Barge-In Cancel</th><th>WPM / Fillers</th></tr>
+        </thead>
+        <tbody id="telemetryBody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    let ws = null;
+    let audioCtx = null;
+    let micStream = null;
+    let scriptNode = null;
+    let nextPlayTime = 0;
+    let activeSources = [];
+    let isMockTts = true;
+
+    const stateBadge = document.getElementById("stateBadge");
+    const stageBadge = document.getElementById("stageBadge");
+    const transcriptBox = document.getElementById("transcriptBox");
+
+    function setTurnState(state) {
+      stateBadge.textContent = state.toUpperCase();
+      stateBadge.className = "pill " + (state === "speaking" ? "speaking" : state === "listening" ? "listening" : state === "interrupted" ? "interrupted" : "");
+    }
+
+    function stopAllAudio() {
+      activeSources.forEach(src => { try { src.stop(); } catch {} });
+      activeSources = [];
+      if (audioCtx) nextPlayTime = audioCtx.currentTime;
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    }
+
+    function enqueuePcm16(b64, sampleRate) {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate });
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const int16 = new Int16Array(bytes.buffer);
+      const float32 = new Float32Array(int16.length);
+      for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768.0;
+
+      const buffer = audioCtx.createBuffer(1, float32.length, sampleRate);
+      buffer.copyToChannel(float32, 0);
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(audioCtx.destination);
+      const startAt = Math.max(audioCtx.currentTime, nextPlayTime);
+      src.start(startAt);
+      nextPlayTime = startAt + buffer.duration;
+      activeSources.push(src);
+      drawWave(float32);
+    }
+
+    function drawWave(samples) {
+      const canvas = document.getElementById("waveCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const step = Math.max(1, Math.floor(samples.length / canvas.width));
+      for (let x = 0; x < canvas.width; x++) {
+        const val = samples[Math.min(samples.length - 1, x * step)] || 0;
+        const y = (canvas.height / 2) + val * (canvas.height * 1.8);
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    function renderRubric(rubric) {
+      const entries = Object.values(rubric || {});
+      if (!entries.length) return;
+      document.getElementById("rubricBox").innerHTML = entries.map(r => `
+        <div class="rubric-row">
+          <div><strong>${r.dimension}</strong><div style="color:var(--muted);font-size:11px;">${r.evidence}</div></div>
+          <div class="bar-bg"><div class="bar-fill" style="width:${(r.score / 5) * 100}%"></div></div>
+          <div style="text-align:right;font-weight:700;">${r.score}/5</div>
+        </div>`).join("");
+    }
+
+    function appendOrUpdateAssistant(turnId, fullText) {
+      let el = document.getElementById("turn-" + turnId);
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "turn-" + turnId;
+        el.className = "msg assistant";
+        el.innerHTML = `<div class="msg-role">Interviewer</div><div class="msg-body"></div>`;
+        transcriptBox.appendChild(el);
+      }
+      el.querySelector(".msg-body").textContent = fullText;
+      transcriptBox.scrollTop = transcriptBox.scrollHeight;
+    }
+
+    function appendUserTurn(text, turnId) {
+      const el = document.createElement("div");
+      el.id = "turn-" + turnId;
+      el.className = "msg user";
+      el.innerHTML = `<div class="msg-role">Candidate</div><div class="msg-body"></div>`;
+      el.querySelector(".msg-body").textContent = text;
+      transcriptBox.appendChild(el);
+      transcriptBox.scrollTop = transcriptBox.scrollHeight;
+    }
+
+    function appendTelemetryRow(t) {
+      if (!t) return;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><code>${t.turn_id}</code></td>
+        <td>${t.stage}</td>
+        <td>${t.stt_ms.toFixed(1)}</td>
+        <td>${t.llm_ttft_ms.toFixed(1)}</td>
+        <td>${t.tts_ttfb_ms.toFixed(1)}</td>
+        <td>${t.e2e_ttfa_ms.toFixed(1)}</td>
+        <td>${t.barge_in_cancel_ms !== null ? t.barge_in_cancel_ms.toFixed(2) + " ms" : (t.interrupted ? "Interrupted" : "—")}</td>
+        <td>${t.words_per_minute} / ${t.filler_word_count}</td>`;
+      document.getElementById("telemetryBody").prepend(tr);
+    }
+
+    async function initMeta() {
+      const [hRes, sRes] = await Promise.all([fetch("/health"), fetch("/api/scenarios")]);
+      const h = await hRes.json();
+      const s = await sRes.json();
+      isMockTts = h.tts_provider === "mock";
+      document.getElementById("healthBanner").textContent =
+        `STT: ${h.stt_provider} | TTS: ${h.tts_provider} | LLM: ${h.llm_provider} | Barge-In: ${h.vad_barge_in_ms}ms`;
+      const sel = document.getElementById("scenarioSelect");
+      sel.innerHTML = s.scenarios.map(sc => `<option value="${sc.id}">${sc.title}</option>`).join("");
+    }
+
+    document.getElementById("connectBtn").addEventListener("click", () => {
+      if (ws) ws.close();
+      transcriptBox.innerHTML = "";
+      document.getElementById("telemetryBody").innerHTML = "";
+      const sid = "sess-" + Math.random().toString(36).slice(2, 10);
+      const sc = document.getElementById("scenarioSelect").value;
+      const per = document.getElementById("personaSelect").value;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/interview/${sid}?scenario_id=${sc}&persona=${per}`);
+      ws.onopen = () => {
+        document.getElementById("micBtn").disabled = false;
+        document.getElementById("bargeBtn").disabled = false;
+        document.getElementById("sendTextBtn").disabled = false;
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "turn_state") setTurnState(msg.turn_state);
+        else if (msg.type === "user_transcript") {
+          stageBadge.textContent = "Stage: " + msg.stage;
+          appendUserTurn(msg.text, msg.turn_id);
+        } else if (msg.type === "assistant_text_delta") {
+          appendOrUpdateAssistant(msg.turn_id, msg.full_text);
+          if (isMockTts && window.speechSynthesis) {
+            const u = new SpeechSynthesisUtterance(msg.delta);
+            u.rate = 1.08;
+            window.speechSynthesis.speak(u);
+          }
+        } else if (msg.type === "audio_chunk") {
+          if (!isMockTts) enqueuePcm16(msg.pcm_b64, msg.sample_rate);
+        } else if (msg.type === "interrupt") {
+          stopAllAudio();
+          setTurnState("interrupted");
+          appendTelemetryRow({
+            turn_id: msg.cancelled_turn_id || "cancel",
+            stage: stageBadge.textContent.replace("Stage: ", ""),
+            stt_ms: 0, llm_ttft_ms: 0, tts_ttfb_ms: 0, e2e_ttfa_ms: 0,
+            barge_in_cancel_ms: msg.barge_in_cancel_ms,
+            interrupted: true, words_per_minute: 0, filler_word_count: 0
+          });
+        } else if (msg.type === "architecture_update") {
+          document.getElementById("archBox").textContent = msg.architecture.mermaid;
+        } else if (msg.type === "rubric_update") {
+          renderRubric(msg.rubric);
+        } else if (msg.type === "assistant_turn_end") {
+          setTurnState(msg.turn_state);
+          appendTelemetryRow(msg.telemetry);
+        }
+      };
+    });
+
+    document.getElementById("sendTextBtn").addEventListener("click", () => {
+      const inp = document.getElementById("textInput");
+      if (!inp.value.trim() || !ws) return;
+      stopAllAudio();
+      ws.send(JSON.stringify({ type: "user_text", text: inp.value.trim() }));
+      inp.value = "";
+    });
+
+    document.getElementById("textInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") document.getElementById("sendTextBtn").click();
+    });
+
+    document.getElementById("bargeBtn").addEventListener("click", () => {
+      if (ws) ws.send(JSON.stringify({ type: "simulate_barge_in" }));
+    });
+
+    document.getElementById("micBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("micBtn");
+      if (micStream) {
+        micStream.getTracks().forEach(t => t.stop());
+        if (scriptNode) scriptNode.disconnect();
+        micStream = null;
+        btn.textContent = "Start Mic Stream";
+        return;
+      }
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const src = audioCtx.createMediaStreamSource(micStream);
+      scriptNode = audioCtx.createScriptProcessor(320, 1, 1);
+      scriptNode.onaudioprocess = (e) => {
+        if (!ws || ws.readyState !== 1) return;
+        const f32 = e.inputBuffer.getChannelData(0);
+        drawWave(f32);
+        const i16 = new Int16Array(f32.length);
+        for (let i = 0; i < f32.length; i++) i16[i] = Math.max(-32768, Math.min(32767, f32[i] * 32767));
+        ws.send(i16.buffer);
+      };
+      src.connect(scriptNode);
+      scriptNode.connect(audioCtx.destination);
+      btn.textContent = "Stop Mic Stream";
+    });
+
+    initMeta();
+  </script>
+</body>
+</html>

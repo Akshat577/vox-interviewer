@@ -1,0 +1,18 @@
+{
+  "generated_at": "2026-12-17T15:45:13.644649+00:00",
+  "vad_onset_latency_ms": 40.0,
+  "barge_in_cancel_p50_ms": 0.041,
+  "barge_in_cancel_p95_ms": 0.062,
+  "non_streaming_ttfa_ms": 204.59,
+  "clause_streaming_ttfa_ms": 92.4,
+  "ttfa_speedup_factor": 2.21,
+  "rubric_tool_call_accuracy": 1.0,
+  "sessions_persisted": 1,
+  "gate_passed": true,
+  "gate_checks": [
+    "PASS: VAD speech-onset latency = 40.0 ms <= 60.0 ms",
+    "PASS: Barge-in async cancel p95 = 0.06 ms (8/8 trials) <= 50.0 ms",
+    "PASS: Clause-streaming TTFA speedup = 2.21x (92.4ms vs 204.6ms)",
+    "PASS: Rubric & Architecture tool accuracy = 1.000 >= 0.850"
+  ]
+}

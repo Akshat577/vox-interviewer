@@ -1,0 +1,33 @@
+name: VoxInterviewer CI & Voice Pipeline Gate
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test-and-voice-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Set up Python 3.12 & virtual environment
+        run: |
+          uv python install 3.12
+          uv venv --python 3.12
+
+      - name: Install dependencies
+        run: uv pip install -e ".[dev]"
+
+      - name: Lint with ruff
+        run: .venv/bin/ruff check src tests
+
+      - name: Run unit, VAD, barge-in & WebSocket tests
+        run: .venv/bin/pytest -v
+
+      - name: Run voice pipeline latency & barge-in gate
+        run: .venv/bin/python -m vox_interviewer.cli evaluate --gate
